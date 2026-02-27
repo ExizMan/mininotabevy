@@ -2,19 +2,16 @@ use gl::types::*;
 use std::ffi::CString;
 use std::ptr;
 
-/// Скомпилированная и слинкованная шейдерная программа
 pub struct ShaderProgram {
     pub id: GLuint,
 }
 
 impl ShaderProgram {
-    /// Скомпилировать программу из исходников вершинного и фрагментного шейдеров
     pub fn from_source(vert_src: &str, frag_src: &str) -> Result<Self, String> {
         let vert = compile_shader(vert_src, gl::VERTEX_SHADER)?;
         let frag = compile_shader(frag_src, gl::FRAGMENT_SHADER)?;
         let program = link_program(vert, frag)?;
 
-        // Шейдеры слинкованы — объекты можно удалить
         unsafe {
             gl::DeleteShader(vert);
             gl::DeleteShader(frag);
@@ -23,18 +20,15 @@ impl ShaderProgram {
         Ok(Self { id: program })
     }
 
-    /// Активировать программу
     pub fn bind(&self) {
         unsafe { gl::UseProgram(self.id); }
     }
 
-    /// Найти location uniform-переменной
     pub fn uniform_location(&self, name: &str) -> GLint {
         let c_name = CString::new(name).expect("uniform name has null byte");
         unsafe { gl::GetUniformLocation(self.id, c_name.as_ptr()) }
     }
 
-    // ── Установка uniform-значений ─────────────────────────────────────────
 
     pub fn set_int(&self, name: &str, value: i32) {
         unsafe { gl::Uniform1i(self.uniform_location(name), value); }
@@ -48,7 +42,6 @@ impl ShaderProgram {
         unsafe { gl::Uniform4f(self.uniform_location(name), x, y, z, w); }
     }
 
-    /// Установить матрицу 4×4 (column-major, как принято в OpenGL)
     pub fn set_mat4(&self, name: &str, matrix: &[f32; 16]) {
         unsafe {
             gl::UniformMatrix4fv(
@@ -67,7 +60,6 @@ impl Drop for ShaderProgram {
     }
 }
 
-// ─── Вспомогательные функции ──────────────────────────────────────────────
 
 fn compile_shader(source: &str, shader_type: GLenum) -> Result<GLuint, String> {
     unsafe {
@@ -125,7 +117,6 @@ fn link_program(vert: GLuint, frag: GLuint) -> Result<GLuint, String> {
     }
 }
 
-// ─── Встроенные шейдеры (embed в бинарник) ───────────────────────────────
 
 pub const SPRITE_VERT: &str = include_str!("shaders/sprite.vert");
 pub const SPRITE_FRAG: &str = include_str!("shaders/sprite.frag");

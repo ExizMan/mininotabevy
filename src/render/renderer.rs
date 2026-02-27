@@ -6,7 +6,6 @@ use crate::render::shader::{ShaderProgram, SPRITE_VERT, SPRITE_FRAG};
 use crate::render::texture::TextureCache;
 use crate::render::batch::{SpriteBatch, SpriteInstance};
 
-/// Ортографическая матрица проекции (column-major для OpenGL)
 fn ortho(left: f32, right: f32, bottom: f32, top: f32) -> [f32; 16] {
     let tx = -(right + left) / (right - left);
     let ty = -(top + bottom) / (top - bottom);

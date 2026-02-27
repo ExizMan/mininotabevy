@@ -1,6 +1,5 @@
 //! micro_engine v0.3 — минимальный 2D движок с OpenGL рендером
 
-// ─── Объявляем папки как модули ───────────────────────────────────────────
 
 pub mod kernel;   // app, world, events, scene
 pub mod math;     // math (Vec2), color (Color)
@@ -8,7 +7,6 @@ pub mod input;    // input (Input, KeyCode)
 pub mod modules;  // physics, tilemap, camera, collision, components, ai
 pub mod render;   // renderer, batch, shader, texture
 
-// ─── Prelude — один импорт для всего ─────────────────────────────────────
 
 pub mod prelude {
     // Движок

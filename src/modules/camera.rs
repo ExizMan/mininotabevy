@@ -1,20 +1,14 @@
 use crate::math::math::Vec2;
 
-/// 2D камера — хранит смещение мира относительно экрана
 #[derive(Clone, Copy, Debug)]
 pub struct Camera {
-    /// Позиция левого верхнего угла камеры в мировых координатах
     pub offset: Vec2,
 
-    /// Размер экрана (для центрирования)
     pub screen_w: f32,
     pub screen_h: f32,
 
-    /// Плавность следования (0.0 = мгновенно, 1.0 = никогда)
-    /// Обычно 0.05–0.15
     pub smoothing: f32,
 
-    /// Границы мира (камера не выходит за них)
     pub bounds_min: Vec2,
     pub bounds_max: Vec2,
 }
@@ -41,7 +35,6 @@ impl Camera {
 
     pub fn with_smoothing(mut self, s: f32) -> Self { self.smoothing = s; self }
 
-    /// Центрировать камеру на цели (мгновенно)
     pub fn center_on(&mut self, target: Vec2) {
         self.offset = Vec2::new(
             target.x - self.screen_w / 2.0,
@@ -50,7 +43,6 @@ impl Camera {
         self.clamp();
     }
 
-    /// Плавно следовать за целью (вызывай каждый кадр)
     pub fn follow(&mut self, target: Vec2, dt: f32) {
         let desired = Vec2::new(
             target.x - self.screen_w / 2.0,
@@ -68,17 +60,14 @@ impl Camera {
         self.offset.y = self.offset.y.clamp(self.bounds_min.y, self.bounds_max.y);
     }
 
-    /// Перевести мировые координаты в экранные
     pub fn world_to_screen(&self, world_pos: Vec2) -> Vec2 {
         Vec2::new(world_pos.x - self.offset.x, world_pos.y - self.offset.y)
     }
 
-    /// Перевести экранные координаты в мировые
     pub fn screen_to_world(&self, screen_pos: Vec2) -> Vec2 {
         Vec2::new(screen_pos.x + self.offset.x, screen_pos.y + self.offset.y)
     }
 
-    /// Видна ли точка на экране (с отступом margin)
     pub fn is_visible(&self, world_pos: Vec2, margin: f32) -> bool {
         let sp = self.world_to_screen(world_pos);
         sp.x > -margin && sp.x < self.screen_w + margin

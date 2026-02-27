@@ -1,5 +1,4 @@
 /// Машина состояний игры
-/// Позволяет переключаться между Menu / Playing / Paused / GameOver
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scene {
     Menu,
@@ -14,7 +13,7 @@ impl Scene {
     pub fn is_game_over(&self) -> bool { *self == Scene::GameOver || *self == Scene::Victory }
 }
 
-/// Глобальное состояние игры — удобно хранить здесь всё что живёт дольше одного уровня
+#[derive(Clone, Copy, Debug)]
 pub struct GameState {
     pub scene:       Scene,
     pub score:       u32,

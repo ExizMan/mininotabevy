@@ -6,16 +6,11 @@ description = "Minimal 2D game engine with OpenGL renderer"
 license = "MIT"
 
 [dependencies]
-# Окно и event loop
 winit    = "0.29"
-# OpenGL контекст
 glutin          = "0.31"
 glutin-winit    = "0.4"
-# raw OpenGL биндинги
 gl       = "0.14"
-# Загрузка PNG текстур
 image    = { version = "0.24", default-features = false, features = ["png", "jpeg"] }
-# Линейная алгебра для матриц (только для внутреннего использования renderer)
 raw-window-handle = "0.5"
 
 [dev-dependencies]

@@ -1,9 +1,7 @@
 use gl::types::*;
 use crate::math::color::Color;
 use crate::math::math::Vec2;
-// use crate::render::texture::TextureId;
 
-/// Один спрайт в батче — всё что нужно для одного quad'а
 #[derive(Clone, Copy, Debug)]
 pub struct SpriteInstance {
     pub pos:      Vec2,         // центр в мировых координатах
@@ -17,7 +15,6 @@ pub struct SpriteInstance {
 }
 
 impl SpriteInstance {
-    /// Простой цветной прямоугольник без текстуры
     pub fn rect(pos: Vec2, size: Vec2, color: Color) -> Self {
         Self {
             pos, size,
@@ -30,7 +27,6 @@ impl SpriteInstance {
         }
     }
 
-    /// Спрайт с текстурой
     pub fn sprite(pos: Vec2, size: Vec2, texture: GLuint) -> Self {
         Self {
             pos, size,
@@ -54,9 +50,6 @@ impl SpriteInstance {
     }
 }
 
-// ─── SpriteBatch — буфер спрайтов за кадр ────────────────────────────────
-
-/// Принимает спрайты, группирует по текстуре, отправляет на GPU одним вызовом на группу
 pub struct SpriteBatch {
     sprites: Vec<SpriteInstance>,
     // GPU буферы
@@ -67,7 +60,6 @@ pub struct SpriteBatch {
     max_sprites: usize,
 }
 
-/// Вершина в VBO: pos(2) + uv(2) + color(4) = 8 float
 #[repr(C)]
 struct Vertex {
     pos:   [f32; 2],
@@ -85,44 +77,35 @@ impl SpriteBatch {
         }
     }
 
-    /// Добавить спрайт в батч (вызывать в render-системах)
     pub fn push(&mut self, sprite: SpriteInstance) {
         if self.sprites.len() < self.max_sprites {
             self.sprites.push(sprite);
         }
     }
 
-    /// Удобный метод: добавить прямоугольник
     pub fn draw_rect(&mut self, pos: Vec2, size: Vec2, color: Color) {
         self.push(SpriteInstance::rect(pos, size, color));
     }
 
-    /// Удобный метод: добавить спрайт с текстурой
     pub fn draw_sprite(&mut self, pos: Vec2, size: Vec2, texture: GLuint, color: Color) {
         let mut s = SpriteInstance::sprite(pos, size, texture);
         s.color = color.to_f32();
         self.push(s);
     }
 
-    /// Очистить батч (в начале кадра)
     pub fn clear(&mut self) {
         self.sprites.clear();
     }
 
-    /// Сколько спрайтов в батче этот кадр
     pub fn count(&self) -> usize { self.sprites.len() }
 
-    /// Отправить всё на GPU
-    /// Вызывать после того как все спрайты добавлены
     pub fn flush(&mut self, white_texture: GLuint) {
         if self.sprites.is_empty() { return; }
 
-        // Сортировка по z_order, потом по texture (минимизируем смену текстуры)
         self.sprites.sort_unstable_by(|a, b| {
             a.z_order.cmp(&b.z_order).then(a.texture.cmp(&b.texture))
         });
 
-        // Строим вершины для каждого спрайта
         let mut vertices: Vec<Vertex> = Vec::with_capacity(self.sprites.len() * 4);
         let mut indices:  Vec<u32>    = Vec::with_capacity(self.sprites.len() * 6);
 
@@ -133,7 +116,6 @@ impl SpriteBatch {
         for (i, s) in self.sprites.iter().enumerate() {
             let tex = if s.texture == 0 { white_texture } else { s.texture };
 
-            // Новая текстура = новый draw call
             if tex != current_tex {
                 if i > 0 {
                     draw_calls.push((current_tex, draw_start, i - draw_start));
@@ -142,11 +124,9 @@ impl SpriteBatch {
                 draw_start = i;
             }
 
-            // Четыре вершины квада
             let hw = s.size.x / 2.0;
             let hh = s.size.y / 2.0;
 
-            // Локальные позиции вершин (без трансформации)
             let corners = [
                 Vec2::new(-hw, -hh), // bottom-left
                 Vec2::new( hw, -hh), // bottom-right
@@ -176,19 +156,16 @@ impl SpriteBatch {
                 });
             }
 
-            // Два треугольника на квад
             indices.extend_from_slice(&[
                 base, base+1, base+2,
                 base, base+2, base+3,
             ]);
         }
 
-        // Последний батч
         if draw_start < self.sprites.len() {
             draw_calls.push((current_tex, draw_start, self.sprites.len() - draw_start));
         }
 
-        // Загружаем данные в GPU
         unsafe {
             gl::BindVertexArray(self.vao);
             gl::BindBuffer(gl::ARRAY_BUFFER, self.vbo);
@@ -207,7 +184,6 @@ impl SpriteBatch {
             );
         }
 
-        // Draw calls — один на каждую текстуру
         unsafe {
             for (tex, start, count) in &draw_calls {
                 gl::BindTexture(gl::TEXTURE_2D, *tex);
@@ -253,7 +229,6 @@ unsafe fn setup_buffers(max_sprites: usize) -> (GLuint, GLuint, GLuint) {
         gl::DYNAMIC_DRAW,
     );
 
-    // EBO: 6 индексов на спрайт (2 треугольника)
     gl::BindBuffer(gl::ELEMENT_ARRAY_BUFFER, ebo);
     gl::BufferData(
         gl::ELEMENT_ARRAY_BUFFER,
@@ -264,15 +239,12 @@ unsafe fn setup_buffers(max_sprites: usize) -> (GLuint, GLuint, GLuint) {
 
     let stride = std::mem::size_of::<Vertex>() as GLint;
 
-    // layout(location=0) vec2 a_pos
     gl::EnableVertexAttribArray(0);
     gl::VertexAttribPointer(0, 2, gl::FLOAT, gl::FALSE, stride, 0 as *const _);
 
-    // layout(location=1) vec2 a_uv
     gl::EnableVertexAttribArray(1);
     gl::VertexAttribPointer(1, 2, gl::FLOAT, gl::FALSE, stride, (2 * 4) as *const _);
 
-    // layout(location=2) vec4 a_color
     gl::EnableVertexAttribArray(2);
     gl::VertexAttribPointer(2, 4, gl::FLOAT, gl::FALSE, stride, (4 * 4) as *const _);
 

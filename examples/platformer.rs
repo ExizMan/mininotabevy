@@ -18,7 +18,7 @@ const TILE_SIZE:   f32 = 32.0;
 const GRAVITY:     f32 = 1100.0;
 const MOVE_SPD:    f32 = 220.0;
 const JUMP_FORCE:  f32 = 480.0;
-const JUMP_HOLD:   f32 = 280.0;
+const JUMP_HOLD:   f32 = 280.0;    // доп. скорость вверх пока держим кнопку
 const JUMP_HOLD_T: f32 = 0.18;
 const COYOTE_T:    f32 = 0.10;
 const WORLD_W:     f32 = TILE_SIZE * MAP_W as f32;
@@ -67,7 +67,6 @@ struct MapResource {
     coin_count: u32,
 }
 
-// ─── Карта уровня ─────────────────────────────────────────────────────────
 
 const LEVEL: &[&str] = &[
     "##################################################",
@@ -96,7 +95,6 @@ const LEVEL: &[&str] = &[
 
 fn main() {
     App::new()
-        // ⚠️ window() теперь принимает u32
         .window(WIN_W as u32, WIN_H as u32, "Platformer — micro_engine")
         .target_fps(60)
         .add_startup_system(setup)
@@ -111,7 +109,7 @@ fn main() {
         .run();
 }
 
-// ─── Startup ───────────────────────────────────────────────────────────────
+
 
 fn setup(ctx: &mut Context) {
     let tilemap = Tilemap::from_str(LEVEL, TILE_SIZE);
@@ -125,7 +123,35 @@ fn setup(ctx: &mut Context) {
         }
     }
 
-    // Враги
+    let camera = Camera::new(WIN_W, WIN_H)
+        .with_bounds(WORLD_W, WORLD_H)
+        .with_smoothing(0.08);
+
+    let mut gs = GameState::new();
+    gs.start_level(coin_count);
+
+    let res = ctx.world.spawn();
+    assert_eq!(res, RES_ENTITY, "RES_ENTITY id mismatch");
+    ctx.world.add(res, gs);
+    ctx.world.add(res, camera);
+    ctx.world.add(res, MapResource { tilemap, coin_count });
+    ctx.world.add(res, PhysicsConfig {
+        gravity:           GRAVITY,
+        terminal_velocity: 1400.0,
+        substeps:          2,
+    });
+
+    let spawn = Vec2::new(3.0 * TILE_SIZE, 16.0 * TILE_SIZE);
+    let player = ctx.world.spawn();
+    assert_eq!(player, PLAYER_ENTITY, "PLAYER_ENTITY id mismatch");
+    ctx.world.add(player, Transform::new(spawn.x, spawn.y, 26.0, 26.0));
+    ctx.world.add(player, Sprite::new(Color::rgb(80, 160, 255)));
+    ctx.world.add(player, Player);
+    ctx.world.add(player, RigidBody::new(1.0)
+        .with_restitution(0.0)
+        .with_friction(0.8));
+    ctx.world.add(player, PlayerState::new(spawn));
+
     for (x, y, left, right) in [
         (10.0 * TILE_SIZE, 7.0  * TILE_SIZE,  7.0 * TILE_SIZE, 14.0 * TILE_SIZE),
         (22.0 * TILE_SIZE, 10.0 * TILE_SIZE, 20.0 * TILE_SIZE, 26.0 * TILE_SIZE),
@@ -141,40 +167,8 @@ fn setup(ctx: &mut Context) {
             .with_velocity(60.0, 0.0));
         ctx.world.add(e, Patrol { left, right, dir: 1.0 });
     }
-
-    // Камера
-    let camera = Camera::new(WIN_W, WIN_H)
-        .with_bounds(WORLD_W, WORLD_H)
-        .with_smoothing(0.08);
-
-    // GameState
-    let mut gs = GameState::new();
-    gs.start_level(coin_count);
-
-    // Ресурс (entity 0)
-    let res = ctx.world.spawn(); // = RES_ENTITY
-    ctx.world.add(res, gs);
-    ctx.world.add(res, camera);
-    ctx.world.add(res, MapResource { tilemap, coin_count });
-    ctx.world.add(res, PhysicsConfig {
-        gravity:           GRAVITY,
-        terminal_velocity: 1400.0,
-        substeps:          2,
-    });
-
-    // Игрок (entity 1)
-    let spawn = Vec2::new(3.0 * TILE_SIZE, 16.0 * TILE_SIZE);
-    let player = ctx.world.spawn(); // = PLAYER_ENTITY
-    ctx.world.add(player, Transform::new(spawn.x, spawn.y, 26.0, 26.0));
-    ctx.world.add(player, Sprite::new(Color::rgb(80, 160, 255)));
-    ctx.world.add(player, Player);
-    ctx.world.add(player, RigidBody::new(1.0)
-        .with_restitution(0.0)
-        .with_friction(0.8));
-    ctx.world.add(player, PlayerState::new(spawn));
 }
 
-// ─── Системы: логика ───────────────────────────────────────────────────────
 
 fn update_timers(ctx: &mut Context) {
     if let Some(ps) = ctx.world.get_mut::<PlayerState>(PLAYER_ENTITY) {
@@ -192,13 +186,12 @@ fn player_movement(ctx: &mut Context) {
         .map(|g| g.scene.is_playing()).unwrap_or(false);
     if !playing { return; }
 
-    // ⚠️ winit KeyCode: KeyR, KeyA, KeyD, KeyW вместо R, A, D, W
     if ctx.input.just_pressed(KeyCode::KeyR) {
         ctx.events.send(RestartRequested);
         return;
     }
 
-    let ax          = ctx.input.axis(KeyCode::KeyA, KeyCode::KeyD);
+    let ax           = ctx.input.axis(KeyCode::KeyA, KeyCode::KeyD);
     let jump_pressed = ctx.input.just_pressed(KeyCode::Space)
         || ctx.input.just_pressed(KeyCode::KeyW);
     let jump_held    = ctx.input.pressed(KeyCode::Space)
@@ -210,80 +203,32 @@ fn player_movement(ctx: &mut Context) {
         }
     }
 
-    let (on_ground, pos, size) = {
-        let rb = ctx.world.get::<RigidBody>(PLAYER_ENTITY).unwrap();
-        let t  = ctx.world.get::<Transform>(PLAYER_ENTITY).unwrap();
-        (rb.on_ground, t.pos, t.size)
-    };
-
-    {
-        let ps = ctx.world.get_mut::<PlayerState>(PLAYER_ENTITY).unwrap();
-        if on_ground { ps.coyote_time = COYOTE_T; }
-        if ax != 0.0 { ps.facing = ax.signum(); }
-    }
-
     if let Some(rb) = ctx.world.get_mut::<RigidBody>(PLAYER_ENTITY) {
         rb.velocity.x = ax * MOVE_SPD;
     }
 
-    // Прыжок
-    let can_jump = {
-        let ps = ctx.world.get::<PlayerState>(PLAYER_ENTITY).unwrap();
-        (on_ground || ps.coyote_time > 0.0) && ps.jump_buffer > 0.0
-    };
-
-    if can_jump {
-        if let Some(rb) = ctx.world.get_mut::<RigidBody>(PLAYER_ENTITY) {
-            rb.velocity.y = -JUMP_FORCE;
-            rb.on_ground  = false;
-        }
-        if let Some(ps) = ctx.world.get_mut::<PlayerState>(PLAYER_ENTITY) {
-            ps.is_jumping     = true;
-            ps.jump_held_time = 0.0;
-            ps.jump_buffer    = 0.0;
-            ps.coyote_time    = 0.0;
-        }
-        spawn_particles(ctx, pos, size, 4, Color::rgb(180, 220, 255));
-    }
-
-    // Удерживание прыжка
-    {
-        let (is_jumping, held_time) = {
-            let ps = ctx.world.get::<PlayerState>(PLAYER_ENTITY).unwrap();
-            (ps.is_jumping, ps.jump_held_time)
-        };
-        if is_jumping && jump_held && held_time < JUMP_HOLD_T {
-            if let Some(rb) = ctx.world.get_mut::<RigidBody>(PLAYER_ENTITY) {
-                rb.apply_force(Vec2::new(0.0, -JUMP_HOLD / ctx.dt));
-            }
-            if let Some(ps) = ctx.world.get_mut::<PlayerState>(PLAYER_ENTITY) {
-                ps.jump_held_time += ctx.dt;
-            }
-        }
-        if !jump_held {
-            if let Some(ps) = ctx.world.get_mut::<PlayerState>(PLAYER_ENTITY) {
-                ps.is_jumping = false;
-            }
-        }
-    }
-
-    // Физика + тайлмап коллизия
     let config = *ctx.world.get::<PhysicsConfig>(RES_ENTITY).unwrap();
     let sub_dt = ctx.dt / config.substeps as f32;
 
+    if let Some(rb) = ctx.world.get_mut::<RigidBody>(PLAYER_ENTITY) {
+        rb.on_ground = false;
+    }
+
     for _ in 0..config.substeps {
+        // Гравитация
         if let Some(rb) = ctx.world.get_mut::<RigidBody>(PLAYER_ENTITY) {
-            if !rb.on_ground {
-                rb.velocity.y += config.gravity * sub_dt;
-                rb.velocity.y  = rb.velocity.y.min(config.terminal_velocity);
-            }
+            rb.velocity.y += config.gravity * sub_dt;
+            rb.velocity.y  = rb.velocity.y.min(config.terminal_velocity);
         }
+
+        // Движение
         let vel = ctx.world.get::<RigidBody>(PLAYER_ENTITY).map(|rb| rb.velocity).unwrap();
         if let Some(t) = ctx.world.get_mut::<Transform>(PLAYER_ENTITY) {
             t.pos.x += vel.x * sub_dt;
             t.pos.y += vel.y * sub_dt;
         }
 
+        // Коллизия с тайлмапом
         let (mut pos, size, mut vel, rest) = {
             let t  = ctx.world.get::<Transform>(PLAYER_ENTITY).unwrap();
             let rb = ctx.world.get::<RigidBody>(PLAYER_ENTITY).unwrap();
@@ -293,10 +238,13 @@ fn player_movement(ctx: &mut Context) {
             let map = &ctx.world.get::<MapResource>(RES_ENTITY).unwrap().tilemap;
             map.resolve_body(&mut pos, &mut vel, size, rest)
         };
-        if let Some(t) = ctx.world.get_mut::<Transform>(PLAYER_ENTITY) { t.pos = pos; }
+        if let Some(t)  = ctx.world.get_mut::<Transform>(PLAYER_ENTITY) { t.pos = pos; }
         if let Some(rb) = ctx.world.get_mut::<RigidBody>(PLAYER_ENTITY) {
             rb.velocity = vel;
-            if contact.ground { rb.on_ground = true; rb.velocity.x *= rb.friction; }
+            if contact.ground {
+                rb.on_ground  = true;  // ✅ держится до конца всех субшагов
+                rb.velocity.x *= rb.friction;
+            }
         }
 
         if contact.spike {
@@ -309,8 +257,47 @@ fn player_movement(ctx: &mut Context) {
         }
     }
 
+    let on_ground = ctx.world.get::<RigidBody>(PLAYER_ENTITY)
+        .map(|rb| rb.on_ground).unwrap_or(false);
+
+    {
+        let ps = ctx.world.get_mut::<PlayerState>(PLAYER_ENTITY).unwrap();
+        if on_ground {
+            ps.coyote_time = COYOTE_T;
+            ps.is_jumping  = false;
+        }
+
+        if ax != 0.0 { ps.facing = ax.signum(); }
+    }
+
+    let can_jump = {
+        let ps = ctx.world.get::<PlayerState>(PLAYER_ENTITY).unwrap();
+        (on_ground || ps.coyote_time > 0.0)
+    };
+
+
+    if can_jump && jump_held  {
+        let (pos, size) = ctx.world.get::<Transform>(PLAYER_ENTITY)
+            .map(|t| (t.pos, t.size)).unwrap();
+        if let Some(rb) = ctx.world.get_mut::<RigidBody>(PLAYER_ENTITY) {
+            rb.velocity.y = -JUMP_FORCE;
+            rb.on_ground  = false;
+        }
+        if let Some(ps) = ctx.world.get_mut::<PlayerState>(PLAYER_ENTITY) {
+            ps.is_jumping     = true;
+            ps.jump_held_time = 0.0;
+            ps.jump_buffer    = 0.0;
+            ps.coyote_time    = 0.0;
+        }
+        spawn_particles(ctx, pos, size, 4, Color::rgb(180, 220, 255));
+    }
+    
+
     let py = ctx.world.get::<Transform>(PLAYER_ENTITY).map(|t| t.pos.y).unwrap_or(0.0);
     if py > WORLD_H + 100.0 { ctx.events.send(PlayerDied); }
+
+
+
 }
 
 fn enemy_patrol(ctx: &mut Context) {
@@ -322,12 +309,15 @@ fn enemy_patrol(ctx: &mut Context) {
 
     for id in ctx.world.entities_with::<Enemy>() {
         let sub_dt = ctx.dt / config.substeps as f32;
+
+        if let Some(rb) = ctx.world.get_mut::<RigidBody>(id) {
+            rb.on_ground = false;
+        }
+
         for _ in 0..config.substeps {
             if let Some(rb) = ctx.world.get_mut::<RigidBody>(id) {
-                if !rb.on_ground {
-                    rb.velocity.y += config.gravity * sub_dt;
-                    rb.velocity.y  = rb.velocity.y.min(config.terminal_velocity);
-                }
+                rb.velocity.y += config.gravity * sub_dt;
+                rb.velocity.y  = rb.velocity.y.min(config.terminal_velocity);
             }
             let vel = ctx.world.get::<RigidBody>(id).map(|rb| rb.velocity).unwrap_or_default();
             if let Some(t) = ctx.world.get_mut::<Transform>(id) {
@@ -350,7 +340,6 @@ fn enemy_patrol(ctx: &mut Context) {
             }
         }
 
-        // Патрулирование
         let (px, dir) = {
             let t = ctx.world.get::<Transform>(id).unwrap();
             let p = ctx.world.get::<Patrol>(id).unwrap();
@@ -398,7 +387,6 @@ fn check_enemy_collision(ctx: &mut Context) {
 }
 
 fn handle_events(ctx: &mut Context) {
-    // Монеты
     let coins: Vec<CoinCollected> = ctx.events.read::<CoinCollected>().copied().collect();
     for ev in &coins {
         if let Some(mr) = ctx.world.get_mut::<MapResource>(RES_ENTITY) {
@@ -414,7 +402,6 @@ fn handle_events(ctx: &mut Context) {
         spawn_particles(ctx, pos, Vec2::splat(TILE_SIZE), 5, Color::YELLOW);
     }
 
-    // Смерть
     if ctx.events.has::<PlayerDied>() {
         if let Some(ps) = ctx.world.get_mut::<PlayerState>(PLAYER_ENTITY) {
             ps.invincible = 1.5;
@@ -429,7 +416,6 @@ fn handle_events(ctx: &mut Context) {
         spawn_particles(ctx, respawn, Vec2::splat(26.0), 12, Color::rgb(255, 80, 80));
     }
 
-    // Рестарт
     if ctx.events.has::<RestartRequested>() {
         let coin_count = ctx.world.get::<MapResource>(RES_ENTITY)
             .map(|mr| mr.coin_count).unwrap_or(0);
@@ -486,20 +472,15 @@ fn render(ctx: &mut Context) {
     let invincible = ctx.world.get::<PlayerState>(PLAYER_ENTITY)
         .map(|ps| ps.invincible > 0.0).unwrap_or(false);
 
-    // ⚠️ OpenGL: set_clear_color + clear() вместо clear(Color)
     ctx.renderer.set_clear_color(Color::rgb(12, 18, 40));
     ctx.renderer.clear();
-
-    // Камера
     ctx.renderer.set_camera(cam_offset);
 
-    // Тайлмап (рисует в мировых координатах)
     {
         let map = &ctx.world.get::<MapResource>(RES_ENTITY).unwrap().tilemap;
         map.draw(ctx.renderer, cam_offset);
     }
 
-    // Частицы (в мировых координатах — камера применяется автоматически)
     for id in ctx.world.entities_with::<Particle>() {
         let color = ctx.world.get::<Sprite>(id).map(|s| s.color).unwrap_or(Color::WHITE);
         if let Some(t) = ctx.world.get::<Transform>(id) {
@@ -514,17 +495,15 @@ fn render(ctx: &mut Context) {
         }
     }
 
-    // Враги
     for id in ctx.world.entities_with::<Enemy>() {
         if let Some(t) = ctx.world.get::<Transform>(id) {
             ctx.renderer.draw_rect(t.pos, t.size, Color::rgb(200, 80, 30));
-            let dir   = ctx.world.get::<Patrol>(id).map(|p| p.dir).unwrap_or(1.0);
-            let eye   = Vec2::new(t.pos.x + dir * 5.0, t.pos.y - 5.0);
+            let dir = ctx.world.get::<Patrol>(id).map(|p| p.dir).unwrap_or(1.0);
+            let eye = Vec2::new(t.pos.x + dir * 5.0, t.pos.y - 5.0);
             ctx.renderer.draw_rect(eye, Vec2::new(5.0, 5.0), Color::WHITE);
         }
     }
 
-    // Игрок
     if let Some(t) = ctx.world.get::<Transform>(PLAYER_ENTITY) {
         let show = !invincible || (ctx.time * 8.0) as i32 % 2 == 0;
         if show {
@@ -539,13 +518,11 @@ fn render(ctx: &mut Context) {
         }
     }
 
-    // HUD — рисуем поверх в экранных координатах (сбрасываем камеру)
     ctx.renderer.set_camera(Vec2::ZERO);
     draw_hud(ctx, &gs);
 
-    // Оверлеи
     match gs.scene {
-        Scene::Menu    => draw_overlay(ctx, "PRESS R TO START",    Color::WHITE),
+        Scene::Menu     => draw_overlay(ctx, "PRESS R TO START",    Color::WHITE),
         Scene::GameOver => draw_overlay(ctx, "GAME OVER - R:RETRY", Color::RED),
         Scene::Victory  => draw_overlay(ctx, "YOU WIN! - R:RETRY",  Color::YELLOW),
         _ => {}
@@ -553,7 +530,6 @@ fn render(ctx: &mut Context) {
 }
 
 fn draw_hud(ctx: &mut Context, gs: &GameState) {
-    // Жизни — красные квадратики
     for i in 0..gs.lives {
         ctx.renderer.draw_rect(
             Vec2::new(20.0 + i as f32 * 20.0, 20.0),
@@ -561,11 +537,8 @@ fn draw_hud(ctx: &mut Context, gs: &GameState) {
             Color::RED,
         );
     }
-
-    // ⚠️ draw_text/draw_number: scale теперь f32, не usize
     ctx.renderer.draw_text("SCORE", Vec2::new(WIN_W - 180.0, 10.0), 2.0, Color::WHITE);
     ctx.renderer.draw_number(gs.score, Vec2::new(WIN_W - 80.0, 10.0), 2.0, Color::YELLOW);
-
     ctx.renderer.draw_text("COINS", Vec2::new(WIN_W / 2.0 - 60.0, 10.0), 2.0, Color::WHITE);
     ctx.renderer.draw_number(
         gs.coins_total - gs.coins_left,
@@ -576,15 +549,11 @@ fn draw_hud(ctx: &mut Context, gs: &GameState) {
 }
 
 fn draw_overlay(ctx: &mut Context, text: &str, color: Color) {
-    // ⚠️ Нет draw_pixel — рисуем затемнение через полупрозрачный прямоугольник
-    // (полупрозрачность через draw_rect с тёмным цветом)
     ctx.renderer.draw_rect(
         Vec2::new(WIN_W / 2.0, WIN_H / 2.0),
         Vec2::new(WIN_W, 80.0),
         Color::rgb(0, 0, 0),
     );
-
-    // ⚠️ scale — f32
     let text_w = text.len() as f32 * 18.0;
     ctx.renderer.draw_text(
         text,

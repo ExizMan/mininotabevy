@@ -17,8 +17,18 @@ impl Color {
 
     pub fn rgb(r: u8, g: u8, b: u8) -> Self { Self { r, g, b } }
 
-    /// Упаковать в u32 для minifb (0x00RRGGBB)
+    /// Упаковать в u32 (legacy)
     pub fn to_u32(self) -> u32 {
         ((self.r as u32) << 16) | ((self.g as u32) << 8) | (self.b as u32)
+    }
+
+    /// [r, g, b, a] как f32 0.0–1.0 — нужно для OpenGL
+    pub fn to_f32(self) -> [f32; 4] {
+        [self.r as f32 / 255.0, self.g as f32 / 255.0, self.b as f32 / 255.0, 1.0]
+    }
+
+    /// То же, но с произвольной альфой
+    pub fn to_f32_alpha(self, alpha: f32) -> [f32; 4] {
+        [self.r as f32 / 255.0, self.g as f32 / 255.0, self.b as f32 / 255.0, alpha]
     }
 }

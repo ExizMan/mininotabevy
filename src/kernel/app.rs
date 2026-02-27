@@ -14,16 +14,15 @@ use glutin::{
     prelude::*,
     surface::{SurfaceAttributesBuilder, WindowSurface},
 };
-use glutin_winit::DisplayBuilder;
+use glutin_winit::{DisplayBuilder, GlWindow};
 use raw_window_handle::HasRawWindowHandle;
 
-// ─── Исправленные пути под твою структуру папок ───────────────────────────
+
 use crate::input::input::Input;
 use crate::render::renderer::Renderer;
 use crate::kernel::world::World;
 use crate::kernel::events::EventBus;
 
-// ─── Context — передаётся в каждую систему ────────────────────────────────
 
 pub struct Context<'a> {
     pub world:    &'a mut World,
@@ -36,7 +35,7 @@ pub struct Context<'a> {
 
 pub type System = fn(&mut Context);
 
-// ─── Конфигурация окна ────────────────────────────────────────────────────
+
 
 pub struct AppConfig {
     pub width:  u32,
@@ -50,7 +49,6 @@ impl Default for AppConfig {
     }
 }
 
-// ─── App — builder + game loop ────────────────────────────────────────────
 
 pub struct App {
     config:  AppConfig,
@@ -80,7 +78,6 @@ impl App {
         self
     }
 
-    /// target_fps игнорируется — winit сам управляет скоростью через Poll
     pub fn target_fps(self, _fps: usize) -> Self { self }
 
     pub fn add_startup_system(mut self, s: System) -> Self { self.startup.push(s); self }
@@ -88,7 +85,6 @@ impl App {
     pub fn add_render_system(mut self, s: System) -> Self { self.render.push(s);  self }
 
     pub fn run(mut self) {
-        // ── Event loop ────────────────────────────────────────────────────
         let event_loop = EventLoop::new().expect("Failed to create event loop");
 
         let window_builder = WindowBuilder::new()
@@ -99,7 +95,6 @@ impl App {
             ))
             .with_resizable(false);
 
-        // ── OpenGL конфигурация ───────────────────────────────────────────
         let template        = ConfigTemplateBuilder::new().with_alpha_size(8);
         let display_builder = DisplayBuilder::new().with_window_builder(Some(window_builder));
 
@@ -113,7 +108,6 @@ impl App {
         let raw_handle = unsafe { window.raw_window_handle() };
         let gl_display = gl_config.display();
 
-        // ── OpenGL контекст ───────────────────────────────────────────────
         let context_attrs = ContextAttributesBuilder::new()
             .with_context_api(glutin::context::ContextApi::OpenGl(Some(
                 glutin::context::Version::new(3, 3),
@@ -139,14 +133,12 @@ impl App {
             .make_current(&gl_surface)
             .expect("Failed to make OpenGL context current");
 
-        // ── Загрузка OpenGL функций ───────────────────────────────────────
         gl::load_with(|s| {
             gl_display.get_proc_address(
                 std::ffi::CString::new(s).unwrap().as_c_str(),
             ) as *const _
         });
 
-        // ── Инициализация движка ──────────────────────────────────────────
         let w = self.config.width  as usize;
         let h = self.config.height as usize;
 
@@ -155,7 +147,6 @@ impl App {
         let start        = Instant::now();
         let mut last     = Instant::now();
 
-        // Startup-системы (один раз)
         {
             let mut ctx = Context {
                 world:    &mut self.world,
@@ -167,25 +158,21 @@ impl App {
             for s in &self.startup { s(&mut ctx); }
         }
 
-        // Переносим данные в замыкание event loop
         let update_systems = self.update;
         let render_systems = self.render;
         let mut world      = self.world;
         let mut events     = self.events;
 
-        // ── Главный цикл ──────────────────────────────────────────────────
         event_loop.run(move |event, elwt| {
             elwt.set_control_flow(ControlFlow::Poll);
 
             match event {
-                // Закрытие окна
                 Event::WindowEvent {
                     event: WindowEvent::CloseRequested, ..
                 } => {
                     elwt.exit();
                 }
 
-                // Клавиатура
                 Event::WindowEvent {
                     event: WindowEvent::KeyboardInput {
                         event: KeyEvent { physical_key, state, .. }, ..
@@ -201,7 +188,6 @@ impl App {
                     }
                 }
 
-                // Ресайз окна
                 Event::WindowEvent {
                     event: WindowEvent::Resized(size), ..
                 } => {
@@ -213,17 +199,14 @@ impl App {
                     );
                 }
 
-                // Кадр — нет событий в очереди, можно рисовать
                 Event::AboutToWait => {
                     let now  = Instant::now();
                     let dt   = now.duration_since(last).as_secs_f32().min(0.05);
                     last     = now;
                     let time = start.elapsed().as_secs_f32();
 
-                    // Сбрасываем just_pressed / just_released
                     input.end_frame();
 
-                    // Update-системы
                     {
                         let mut ctx = Context {
                             world: &mut world, input: &input,
@@ -236,7 +219,6 @@ impl App {
                     world.flush_despawn();
                     events.flush();
 
-                    // Render-системы (заполняют SpriteBatch)
                     {
                         let mut ctx = Context {
                             world: &mut world, input: &input,
@@ -246,7 +228,6 @@ impl App {
                         for s in &render_systems { s(&mut ctx); }
                     }
 
-                    // GPU: отправляем батч → swap buffers
                     renderer.present();
                     gl_surface.swap_buffers(&gl_context).expect("swap_buffers failed");
 

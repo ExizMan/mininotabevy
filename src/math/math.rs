@@ -1,4 +1,4 @@
-/// 2D вектор — своя реализация, без внешних крейтов
+
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Vec2 {
     pub x: f32,

@@ -2,16 +2,13 @@ use gl::types::*;
 use std::collections::HashMap;
 use std::path::Path;
 
-/// OpenGL текстура
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TextureId(pub GLuint);
 
 impl TextureId {
-    /// "Белая" текстура 1×1 — используется для рисования цветных примитивов
     pub fn white() -> Self { TextureId(0) }
 }
 
-/// Метаданные текстуры
 #[derive(Debug, Clone, Copy)]
 pub struct TextureInfo {
     pub id:     TextureId,
@@ -19,10 +16,9 @@ pub struct TextureInfo {
     pub height: u32,
 }
 
-/// Кэш текстур — загружает каждый файл один раз
 pub struct TextureCache {
     textures: HashMap<String, TextureInfo>,
-    white:    GLuint,  // 1×1 белая текстура
+    white:    GLuint,  
 }
 
 impl TextureCache {
@@ -34,7 +30,6 @@ impl TextureCache {
         }
     }
 
-    /// Загрузить текстуру из PNG/JPEG файла. Возвращает её id.
     pub fn load(&mut self, path: &str) -> Result<TextureInfo, String> {
         if let Some(&info) = self.textures.get(path) {
             return Ok(info);
@@ -45,7 +40,6 @@ impl TextureCache {
         Ok(info)
     }
 
-    /// Загрузить текстуру из сырых RGBA байт (например для процедурных атласов)
     pub fn load_from_bytes(
         &mut self,
         key:    &str,
@@ -61,10 +55,8 @@ impl TextureCache {
         info
     }
 
-    /// id белой текстуры (для цветных прямоугольников без картинки)
     pub fn white_id(&self) -> GLuint { self.white }
 
-    /// Получить инфо по ключу (если уже загружено)
     pub fn get(&self, path: &str) -> Option<TextureInfo> {
         self.textures.get(path).copied()
     }
@@ -81,7 +73,6 @@ impl Drop for TextureCache {
     }
 }
 
-// ─── Внутренние функции ───────────────────────────────────────────────────
 
 fn load_texture_from_file(path: &str) -> Result<TextureInfo, String> {
     let img = image::open(Path::new(path))

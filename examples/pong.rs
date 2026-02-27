@@ -54,14 +54,12 @@ fn setup(ctx: &mut Context) {
     let res = ctx.world.spawn(); // id == RES_ENTITY (0)
     ctx.world.add(res, PongState { score_player: 0, score_ai: 0 });
 
-    // Ракетка игрока (левая)
     let player = ctx.world.spawn();
     ctx.world.add(player, Transform::new(PADDLE_X, WIN_H / 2.0, PADDLE_W, PADDLE_H));
     ctx.world.add(player, Sprite::new(Color::BLUE));
     ctx.world.add(player, Player);
     ctx.world.add(player, Velocity::new(0.0, 0.0));
 
-    // Ракетка ИИ (правая)
     let ai = ctx.world.spawn();
     ctx.world.add(ai, Transform::new(WIN_W - PADDLE_X, WIN_H / 2.0, PADDLE_W, PADDLE_H));
     ctx.world.add(ai, Sprite::new(Color::RED));
@@ -79,7 +77,6 @@ fn spawn_ball(world: &mut World) {
     world.add(ball, Velocity::new(BALL_SPD * 0.707, BALL_SPD * 0.707));
 }
 
-// ─── Системы: логика ───────────────────────────────────────────────────────
 
 fn player_input(ctx: &mut Context) {
     // ⚠️ winit KeyCode: KeyW / KeyS вместо W / S
@@ -211,15 +208,12 @@ fn ball_out_of_bounds(ctx: &mut Context) {
     }
 }
 
-// ─── Рендер ───────────────────────────────────────────────────────────────
 
 fn render(ctx: &mut Context) {
-    // ⚠️ OpenGL: set_clear_color + clear() вместо clear(Color)
     ctx.renderer.set_clear_color(Color::rgb(15, 15, 25));
     ctx.renderer.clear();
 
-    // Центральная пунктирная линия — рисуем через прямоугольники
-    // (draw_dashed_line_v убрана — была CPU-only)
+
     let dash_h   = 14.0;
     let gap_h    = 8.0;
     let step     = dash_h + gap_h;
@@ -233,7 +227,6 @@ fn render(ctx: &mut Context) {
         y += step;
     }
 
-    // Все спрайты
     for e in ctx.world.entities_with::<Sprite>() {
         let color = ctx.world.get::<Sprite>(e).map(|s| s.color).unwrap_or(Color::WHITE);
         if let Some(t) = ctx.world.get::<Transform>(e) {
@@ -241,17 +234,14 @@ fn render(ctx: &mut Context) {
         }
     }
 
-    // Счёт
-    // ⚠️ draw_text/draw_number теперь принимают f32 scale, не usize
+
     if let Some(s) = ctx.world.get::<PongState>(RES_ENTITY) {
-        // Игрок — слева от центра
         ctx.renderer.draw_number(
             s.score_player,
             Vec2::new(WIN_W / 2.0 - 80.0, 20.0),
             5.0,
             Color::BLUE,
         );
-        // ИИ — справа от центра
         ctx.renderer.draw_number(
             s.score_ai,
             Vec2::new(WIN_W / 2.0 + 45.0, 20.0),

@@ -1,7 +1,6 @@
 use crate::math::math::Vec2;
 use crate::math::color::Color;
 
-/// Позиция + масштаб (центр объекта в экранных координатах)
 #[derive(Debug, Clone, Copy)]
 pub struct Transform {
     pub pos:   Vec2,
@@ -19,7 +18,6 @@ impl Transform {
     pub fn bottom(&self) -> f32 { self.pos.y + self.size.y / 2.0 }
 }
 
-/// Скорость объекта (пикселей/сек)
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Velocity {
     pub x: f32,
@@ -42,7 +40,6 @@ impl Velocity {
     }
 }
 
-/// Внешний вид — цвет прямоугольника
 #[derive(Debug, Clone, Copy)]
 pub struct Sprite {
     pub color: Color,
@@ -54,14 +51,11 @@ impl Sprite {
 
 // ── Маркеры-теги ──────────────────────────────────────────────────────────
 
-/// Управляется игроком
 #[derive(Debug, Clone, Copy)]
 pub struct Player;
 
-/// Управляется ИИ
 #[derive(Debug, Clone, Copy)]
 pub struct AiPaddle;
 
-/// Мяч
 #[derive(Debug, Clone, Copy)]
 pub struct Ball;
